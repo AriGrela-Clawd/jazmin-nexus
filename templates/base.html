@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ title }}{% endblock %} | {{ app_name }} 🌸</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- D3.js para visualizaciones -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    
+    <!-- Iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            /* Paleta Jazmín - Tema Oscuro */
+            --bg-primary: #0f0f14;
+            --bg-secondary: #1a1a24;
+            --bg-tertiary: #252530;
+            --bg-glass: rgba(26, 26, 36, 0.85);
+            
+            /* Colores Jazmín */
+            --jazmin-pink: #f4a4c4;
+            --jazmin-pink-light: #f8c4dc;
+            --jazmin-violet: #9b7edc;
+            --jazmin-violet-light: #b8a0e8;
+            --jazmin-amber: #f0c674;
+            
+            /* Estados */
+            --success: #98c379;
+            --warning: #e5c07b;
+            --error: #e06c75;
+            --info: #61afef;
+            
+            /* Texto */
+            --text-primary: #f0f0f5;
+            --text-secondary: #a0a0b0;
+            --text-muted: #606070;
+            
+            /* Bordes */
+            --border-color: rgba(244, 164, 196, 0.15);
+            --border-glow: rgba(244, 164, 196, 0.3);
+            
+            /* Gradientes */
+            --gradient-jazmin: linear-gradient(135deg, var(--jazmin-pink) 0%, var(--jazmin-violet) 100%);
+            --gradient-dark: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+            
+            /* Sombras */
+            --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+            --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.4);
+            --shadow-glow: 0 0 30px rgba(244, 164, 196, 0.15);
+            
+            /* Espaciado */
+            --sidebar-width: 260px;
+            --header-height: 70px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* LAYOUT */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        .app-container {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* SIDEBAR */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            position: fixed;
+            height: 100vh;
+            overflow-y: auto;
+            z-index: 100;
+            transition: transform 0.3s ease;
+        }
+
+        .sidebar-header {
+            padding: 24px 20px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: var(--text-primary);
+        }
+
+        .logo-icon {
+            width: 44px;
+            height: 44px;
+            background: var(--gradient-jazmin);
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: var(--shadow-glow);
+        }
+
+        .logo-text {
+            font-size: 20px;
+            font-weight: 700;
+            background: var(--gradient-jazmin);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .logo-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            -webkit-text-fill-color: var(--text-muted);
+        }
+
+        .nav-section {
+            padding: 16px 12px;
+        }
+
+        .nav-section-title {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-muted);
+            padding: 0 12px 8px;
+        }
+
+        .nav-menu {
+            list-style: none;
+        }
+
+        .nav-item {
+            margin: 2px 0;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-radius: 10px;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .nav-link:hover {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        .nav-link.active {
+            background: rgba(244, 164, 196, 0.1);
+            color: var(--jazmin-pink);
+            border: 1px solid var(--border-color);
+        }
+
+        .nav-link i {
+            width: 20px;
+            text-align: center;
+            font-size: 16px;
+        }
+
+        .nav-badge {
+            margin-left: auto;
+            background: var(--jazmin-pink);
+            color: var(--bg-primary);
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* MAIN CONTENT */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        .main-content {
+            flex: 1;
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+        }
+
+        .header {
+            height: var(--header-height);
+            background: var(--bg-glass);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 90;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 32px;
+        }
+
+        .header-title {
+            font-size: 22px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .header-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .header-btn:hover {
+            background: var(--jazmin-pink);
+            color: var(--bg-primary);
+            border-color: var(--jazmin-pink);
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .connection-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .page-content {
+            padding: 32px;
+            max-width: 1600px;
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* CARDS */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .card:hover {
+            border-color: var(--border-glow);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .card-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-title i {
+            color: var(--jazmin-pink);
+        }
+
+        .card-body {
+            padding: 24px;
+        }
+
+        /* Grid de cards */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+            margin-bottom: 24px;
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* COMPONENTES */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            font-size: 14px;
+            font-weight: 500;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: none;
+            text-decoration: none;
+        }
+
+        .btn-primary {
+            background: var(--gradient-jazmin);
+            color: var(--bg-primary);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover {
+            background: var(--border-color);
+        }
+
+        .btn-sm {
+            padding: 6px 14px;
+            font-size: 12px;
+        }
+
+        /* Badges */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-success {
+            background: rgba(152, 195, 121, 0.15);
+            color: var(--success);
+        }
+
+        .badge-warning {
+            background: rgba(229, 192, 123, 0.15);
+            color: var(--warning);
+        }
+
+        .badge-error {
+            background: rgba(224, 108, 117, 0.15);
+            color: var(--error);
+        }
+
+        .badge-info {
+            background: rgba(97, 175, 239, 0.15);
+            color: var(--info);
+        }
+
+        /* Progress bars */
+        .progress-bar {
+            height: 6px;
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--gradient-jazmin);
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        /* Stats */
+        .stat-value {
+            font-size: 32px;
+            font-weight: 700;
+            background: var(--gradient-jazmin);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* ANIMACIONES */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        /* Scrollbar personalizado */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--border-color);
+        }
+
+        /* ═══════════════════════════════════════════════════════════ */
+        /* RESPONSIVE */
+        /* ═══════════════════════════════════════════════════════════ */
+        
+        @media (max-width: 1024px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .main-content {
+                margin-left: 0;
+            }
+
+            .header {
+                padding: 0 20px;
+            }
+
+            .page-content {
+                padding: 20px;
+            }
+
+            .cards-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <a href="/" class="logo">
+                    <div class="logo-icon">🌸</div>
+                    <div>
+                        <div class="logo-text">Jazmín</div>
+                        <div class="logo-subtitle">Nexus Hub</div>
+                    </div>
+                </a>
+            </div>
+
+            <nav class="nav-section">
+                <div class="nav-section-title">Principal</div>
+                <ul class="nav-menu">
+                    <li class="nav-item">
+                        <a href="/" class="nav-link {% if title == 'Dashboard' %}active{% endif %}">
+                            <i class="fas fa-chart-pie"></i>
+                            <span>Dashboard</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/agents" class="nav-link {% if title == 'Agentes' %}active{% endif %}">
+                            <i class="fas fa-robot"></i>
+                            <span>Agentes</span>
+                            <span class="nav-badge" id="active-agents-badge">4</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/memory" class="nav-link {% if title == 'Memory Graph' %}active{% endif %}">
+                            <i class="fas fa-project-diagram"></i>
+                            <span>Memory Graph</span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+
+            <nav class="nav-section">
+                <div class="nav-section-title">Gestión</div>
+                <ul class="nav-menu">
+                    <li class="nav-item">
+                        <a href="/projects" class="nav-link {% if title == 'Proyectos' %}active{% endif %}">
+                            <i class="fas fa-folder-open"></i>
+                            <span>Proyectos</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/tools" class="nav-link {% if title == 'Herramientas' %}active{% endif %}">
+                            <i class="fas fa-tools"></i>
+                            <span>Herramientas</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/insights" class="nav-link {% if title == 'Insights' %}active{% endif %}">
+                            <i class="fas fa-lightbulb"></i>
+                            <span>Insights</span>
+                            <span class="nav-badge" id="insights-badge" style="display:none">0</span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+
+            <nav class="nav-section">
+                <div class="nav-section-title">Sistema</div>
+                <ul class="nav-menu">
+                    <li class="nav-item">
+                        <a href="/settings" class="nav-link {% if title == 'Configuración' %}active{% endif %}">
+                            <i class="fas fa-cog"></i>
+                            <span>Configuración</span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="header">
+                <h1 class="header-title">{{ title }}</h1>
+                <div class="header-actions">
+                    <div class="connection-status">
+                        <div class="connection-dot" id="ws-status"></div>
+                        <span id="ws-text">Conectado</span>
+                    </div>
+                    <button class="header-btn" title="Notificaciones">
+                        <i class="fas fa-bell"></i>
+                    </button>
+                    <button class="header-btn" title="Tema" onclick="toggleTheme()">
+                        <i class="fas fa-moon"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="page-content">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // WebSocket connection
+        let ws = null;
+        let wsReconnectInterval = null;
+
+        function connectWebSocket() {
+            const wsUrl = `ws://${window.location.host}/ws/system`;
+            ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                console.log('🌸 WebSocket conectado');
+                updateConnectionStatus(true);
+                clearInterval(wsReconnectInterval);
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleWebSocketMessage(data);
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket desconectado');
+                updateConnectionStatus(false);
+                // Reconectar después de 3 segundos
+                wsReconnectInterval = setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        function updateConnectionStatus(connected) {
+            const dot = document.getElementById('ws-status');
+            const text = document.getElementById('ws-text');
+            
+            if (connected) {
+                dot.style.background = 'var(--success)';
+                dot.style.animation = 'pulse 2s infinite';
+                text.textContent = 'Conectado';
+            } else {
+                dot.style.background = 'var(--error)';
+                dot.style.animation = 'none';
+                text.textContent = 'Reconectando...';
+            }
+        }
+
+        function handleWebSocketMessage(data) {
+            // Override this in each page
+            if (window.onWebSocketMessage) {
+                window.onWebSocketMessage(data);
+            }
+        }
+
+        // Tema
+        function toggleTheme() {
+            const html = document.documentElement;
+            const current = html.getAttribute('data-theme');
+            const next = current === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+        }
+
+        // Cargar tema guardado
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme) {
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        }
+
+        // Inicializar WebSocket
+        connectWebSocket();
+
+        // Auto-refresh cada 30 segundos
+        setInterval(() => {
+            location.reload();
+        }, 30000);
+    </script>
+    
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

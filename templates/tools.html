@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Herramientas</h1>
+    <div class="page-actions">
+        <button class="btn btn-secondary btn-icon" onclick="loadExecutions()">
+            <i class="fas fa-refresh"></i>
+        </button>
+    </div>
+</div>
+
+<!-- Catálogo de Herramientas -->
+<div class="grid grid-3 animate-in" style="animation-delay: 0.1s" id="toolsCatalog">
+    <div style="text-align: center; padding: var(--space-xl); color: var(--text-muted); grid-column: span 3;">
+        <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: var(--space-md)"></i>
+        <p>Cargando herramientas...</p>
+    </div>
+</div>
+
+<!-- Historial de Ejecuciones -->
+<div class="card animate-in" style="margin-top: var(--space-xl); animation-delay: 0.2s">
+    <div class="card-header">
+        <span class="card-title">Historial de Ejecuciones</span>
+    </div>
+    <div class="table-container">
+        <table id="executionsTable">
+            <thead>
+                <tr>
+                    <th>Herramienta</th>
+                    <th>Comando</th>
+                    <th>Estado</th>
+                    <th>Inicio</th>
+                    <th>Duración</th>
+                    <th>Resultado</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: var(--space-xl)">
+                        <i class="fas fa-spinner fa-spin"></i> Cargando...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Tool Execution Modal -->
+<div id="toolModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; padding: var(--space-xl);">
+    <div style="max-width: 600px; margin: 0 auto; background: var(--bg-secondary); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle);">
+        <div style="padding: var(--space-lg); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="color: var(--jazmin-primary); margin: 0" id="toolModalTitle">Ejecutar Herramienta</h3>
+            <button class="btn btn-secondary btn-icon" onclick="closeToolModal()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div style="padding: var(--space-lg);" id="toolModalContent">
+        </div>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    let currentTool = null;
+    
+    async function loadTools() {
+        try {
+            const data = await api('/tools/catalog');
+            renderTools(data.tools);
+        } catch (error) {
+            showToast('Error al cargar herramientas', 'error');
+        }
+    }
+    
+    function renderTools(tools) {
+        const container = document.getElementById('toolsCatalog');
+        
+        container.innerHTML = tools.map(tool => `
+            <div class="card" style="display: flex; flex-direction: column;">
+                <div class="card-header">
+                    <span class="card-title">${tool.name}</span>
+                    ${tool.accepts_file ? '<span class="badge badge-info">📎 Archivo</span>' : ''}
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; flex: 1; margin-bottom: var(--space-md)">
+                    ${tool.description}
+                </p>
+                <div style="display: flex; gap: var(--space-sm)">
+                    <button class="btn btn-primary btn-sm" style="flex: 1" onclick="openToolModal('${tool.id}')">
+                        <i class="fas fa-play"></i> Ejecutar
+                    </button>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function openToolModal(toolId) {
+        currentTool = toolId;
+        document.getElementById('toolModalTitle').textContent = 'Ejecutar ' + toolId;
+        
+        document.getElementById('toolModalContent').innerHTML = `
+            <div style="margin-bottom: var(--space-md)">
+                <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-xs); text-transform: uppercase">
+                    Argumentos
+                </label>
+                <input type="text" id="toolArgs" placeholder="Argumentos del comando..."
+                    style="width: 100%; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); 
+                           border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md);
+                           color: var(--text-primary); font-size: 0.9rem; font-family: monospace;">
+            </div>
+            
+            <div style="margin-bottom: var(--space-md)">
+                <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-xs); text-transform: uppercase">
+                    O subir archivo
+                </label>
+                <input type="file" id="toolFile" 
+                    style="width: 100%; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); 
+                           border-radius: var(--radius-md); padding: var(--space-sm);
+                           color: var(--text-primary); font-size: 0.9rem;">
+            </div>
+            
+            <div style="display: flex; gap: var(--space-sm); justify-content: flex-end;">
+                <button class="btn btn-secondary" onclick="closeToolModal()">Cancelar</button>
+                <button class="btn btn-primary" onclick="executeTool()">
+                    <i class="fas fa-play"></i> Ejecutar
+                </button>
+            </div>
+        `;
+        
+        document.getElementById('toolModal').style.display = 'block';
+    }
+    
+    function closeToolModal() {
+        document.getElementById('toolModal').style.display = 'none';
+        currentTool = null;
+    }
+    
+    async function executeTool() {
+        const args = document.getElementById('toolArgs')?.value || '';
+        const fileInput = document.getElementById('toolFile');
+        
+        try {
+            if (fileInput?.files?.length > 0) {
+                // Ejecutar con archivo
+                const formData = new FormData();
+                formData.append('file', fileInput.files[0]);
+                
+                const response = await fetch(`/api/tools/${currentTool}/upload`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    showToast(result.message, 'success');
+                    closeToolModal();
+                    setTimeout(loadExecutions, 1000);
+                } else {
+                    showToast(result.error || 'Error', 'error');
+                }
+            } else {
+                // Ejecutar sin archivo
+                const result = await api(`/tools/${currentTool}/run`, {
+                    method: 'POST',
+                    body: JSON.stringify({ args: args, timeout: 60 })
+                });
+                
+                if (result.success) {
+                    showToast(result.message, 'success');
+                    closeToolModal();
+                    setTimeout(loadExecutions, 1000);
+                } else {
+                    showToast(result.error || 'Error', 'error');
+                }
+            }
+        } catch (error) {
+            showToast('Error al ejecutar herramienta', 'error');
+        }
+    }
+    
+    async function loadExecutions() {
+        try {
+            const executions = await api('/tools/executions?limit=20');
+            renderExecutions(executions);
+        } catch (error) {
+            showToast('Error al cargar ejecuciones', 'error');
+        }
+    }
+    
+    function renderExecutions(executions) {
+        const tbody = document.querySelector('#executionsTable tbody');
+        
+        if (executions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">No hay ejecuciones</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = executions.map(ex => `
+            <tr>
+                <td><strong>${ex.tool_name}</strong></td>
+                <td style="font-family: monospace; font-size: 0.8rem; max-width: 200px; overflow: hidden; text-overflow: ellipsis">
+                    ${ex.command}
+                </td>
+                <td>
+                    <span class="badge badge-${ex.status === 'completed' ? 'success' : ex.status === 'running' ? 'info' : 'error'}">
+                        ${ex.status}
+                    </span>
+                </td>
+                <td>${new Date(ex.started_at).toLocaleString()}</td>
+                <td>
+                    ${ex.ended_at ? 
+                        Math.round((new Date(ex.ended_at) - new Date(ex.started_at)) / 1000) + 's' 
+                        : '--'}
+                </td>
+                <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis">
+                    ${ex.output ? ex.output.substring(0, 50) + '...' : ex.error ? 'Error' : '--'}
+                </td>
+            </tr>
+        `).join('');
+    }
+    
+    // Cerrar modal al hacer click fuera
+    document.getElementById('toolModal').addEventListener('click', (e) => {
+        if (e.target.id === 'toolModal') {
+            closeToolModal();
+        }
+    });
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        loadTools();
+        loadExecutions();
+    });
+</script>
+{% endblock %}
+{% endblock %}

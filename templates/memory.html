@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+
+{% block extra_styles %}
+<style>
+    #memoryGraph {
+        width: 100%;
+        height: 500px;
+        background: var(--bg-tertiary);
+        border-radius: var(--radius-md);
+    }
+    
+    .memory-node {
+        cursor: pointer;
+    }
+    
+    .memory-node:hover circle {
+        stroke: var(--jazmin-primary);
+        stroke-width: 3;
+    }
+    
+    .search-results {
+        max-height: 300px;
+        overflow-y: auto;
+    }
+    
+    .node-detail {
+        background: var(--bg-tertiary);
+        border-radius: var(--radius-md);
+        padding: var(--space-md);
+        margin-top: var(--space-md);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Memoria</h1>
+    <div class="page-actions">
+        <button class="btn btn-secondary" onclick="resetZoom()">
+            <i class="fas fa-compress"></i> Reset
+        </button>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Visualización del Grafo -->
+    <div class="card animate-in" style="animation-delay: 0.1s; grid-column: span 2;">
+        <div class="card-header">
+            <span class="card-title">Grafo de Memoria</span>
+            <div style="display: flex; gap: var(--space-sm)">
+                <span class="badge badge-info">Conceptos</span>
+                <span class="badge badge-success">Proyectos</span>
+                <span class="badge badge-warning">Ideas</span>
+                <span class="badge" style="background: rgba(252,165,165,0.15); color: var(--jazmin-primary)">Personas</span>
+            </div>
+        </div>
+        <div id="memoryGraph"></div>
+    </div>
+    
+    <!-- Búsqueda -->
+    <div class="card animate-in" style="animation-delay: 0.2s">
+        <div class="card-header">
+            <span class="card-title">Búsqueda Semántica</span>
+        </div>
+        <div style="display: flex; gap: var(--space-sm); margin-bottom: var(--space-md)">
+            <input type="text" id="searchInput" placeholder="Buscar en memoria..." 
+                style="flex: 1; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); 
+                       border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md);
+                       color: var(--text-primary); font-size: 0.9rem;"
+                onkeypress="if(event.key==='Enter') searchMemory()">
+            <button class="btn btn-primary" onclick="searchMemory()">
+                <i class="fas fa-search"></i>
+            </button>
+        </div>
+        <div id="searchResults" class="search-results"></div>
+    </div>
+    
+    <!-- Detalle de Nodo -->
+    <div class="card animate-in" style="animation-delay: 0.3s">
+        <div class="card-header">
+            <span class="card-title">Detalle del Nodo</span>
+        </div>
+        <div id="nodeDetail">
+            <p style="text-align: center; color: var(--text-muted); padding: var(--space-xl)">
+                <i class="fas fa-mouse-pointer" style="font-size: 2rem; margin-bottom: var(--space-md); display: block;"></i>
+                Selecciona un nodo para ver detalles
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- Nodos Recientes -->
+<div class="card animate-in" style="margin-top: var(--space-xl); animation-delay: 0.4s">
+    <div class="card-header">
+        <span class="card-title">Nodos Recientes</span>
+    </div>
+    <div class="table-container">
+        <table id="nodesTable">
+            <thead>
+                <tr>
+                    <th>Tipo</th>
+                    <th>Contenido</th>
+                    <th>Tags</th>
+                    <th>Importancia</th>
+                    <th>Conexiones</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    let simulation, svg, g, zoom;
+    let nodesData = [], linksData = [];
+    
+    // Colores por tipo de nodo
+    const nodeColors = {
+        concept: '#93C5FD',
+        project: '#7EE787',
+        idea: '#FCD34D',
+        person: '#E8B4D9',
+        event: '#FCA5A5'
+    };
+    
+    async function initGraph() {
+        const response = await api('/memory/graph');
+        nodesData = response.nodes;
+        linksData = response.edges;
+        
+        renderGraph();
+        loadRecentNodes();
+    }
+    
+    function renderGraph() {
+        const container = document.getElementById('memoryGraph');
+        const width = container.clientWidth;
+        const height = container.clientHeight || 500;
+        
+        // Limpiar
+        container.innerHTML = '';
+        
+        // Crear SVG
+        svg = d3.select('#memoryGraph')
+            .append('svg')
+            .attr('width', width)
+            .attr('height', height)
+            .attr('viewBox', [0, 0, width, height]);
+        
+        // Zoom
+        zoom = d3.zoom()
+            .scaleExtent([0.1, 4])
+            .on('zoom', (event) => {
+                g.attr('transform', event.transform);
+            });
+        
+        svg.call(zoom);
+        
+        g = svg.append('g');
+        
+        // Simulación de fuerzas
+        simulation = d3.forceSimulation(nodesData)
+            .force('link', d3.forceLink(linksData).id(d => d.id).distance(100))
+            .force('charge', d3.forceManyBody().strength(-300))
+            .force('center', d3.forceCenter(width / 2, height / 2))
+            .force('collision', d3.forceCollide().radius(d => 30 + (d.importance * 5)));
+        
+        // Links
+        const link = g.append('g')
+            .attr('stroke', 'var(--border-subtle)')
+            .attr('stroke-opacity', 0.6)
+            .selectAll('line')
+            .data(linksData)
+            .join('line')
+            .attr('stroke-width', d => d.strength * 2);
+        
+        // Nodes
+        const node = g.append('g')
+            .selectAll('g')
+            .data(nodesData)
+            .join('g')
+            .attr('class', 'memory-node')
+            .call(drag(simulation));
+        
+        // Círculos de nodos
+        node.append('circle')
+            .attr('r', d => 15 + (d.importance * 5))
+            .attr('fill', d => nodeColors[d.type] || '#888')
+            .attr('stroke', 'var(--bg-tertiary)')
+            .attr('stroke-width', 2)
+            .on('click', (event, d) => showNodeDetail(d));
+        
+        // Etiquetas
+        node.append('text')
+            .text(d => d.id.length > 15 ? d.id.substring(0, 12) + '...' : d.id)
+            .attr('x', d => 20 + (d.importance * 5))
+            .attr('y', 4)
+            .attr('fill', 'var(--text-secondary)')
+            .attr('font-size', '11px')
+            .attr('font-family', 'Inter, sans-serif');
+        
+        // Actualizar posiciones
+        simulation.on('tick', () => {
+            link
+                .attr('x1', d => d.source.x)
+                .attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x)
+                .attr('y2', d => d.target.y);
+            
+            node.attr('transform', d => `translate(${d.x},${d.y})`);
+        });
+    }
+    
+    function drag(simulation) {
+        function dragstarted(event) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            event.subject.fx = event.subject.x;
+            event.subject.fy = event.subject.y;
+        }
+        
+        function dragged(event) {
+            event.subject.fx = event.x;
+            event.subject.fy = event.y;
+        }
+        
+        function dragended(event) {
+            if (!event.active) simulation.alphaTarget(0);
+            event.subject.fx = null;
+            event.subject.fy = null;
+        }
+        
+        return d3.drag()
+            .on('start', dragstarted)
+            .on('drag', dragged)
+            .on('end', dragended);
+    }
+    
+    function resetZoom() {
+        if (svg && zoom) {
+            svg.transition().duration(750).call(zoom.transform, d3.zoomIdentity);
+        }
+    }
+    
+    async function showNodeDetail(node) {
+        try {
+            const connections = await api(`/memory/connections/${node.id}`);
+            
+            document.getElementById('nodeDetail').innerHTML = `
+                <div class="node-detail">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: var(--space-md)">
+                        <div>
+                            <span class="badge" style="background: ${nodeColors[node.type]}20; color: ${nodeColors[node.type]}; margin-bottom: var(--space-sm); display: inline-block">
+                                ${node.type}
+                            </span>
+                            <h3 style="color: var(--jazmin-primary); margin: 0">${node.id}</h3>
+                        </div>
+                        <span class="badge badge-info">${node.importance}/5</span>
+                    </div>
+                    
+                    <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: var(--space-md)">
+                        ${node.content}
+                    </p>
+                    
+                    <div style="margin-bottom: var(--space-md)">
+                        <strong style="color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase">Conexiones</strong>
+                        <div style="margin-top: var(--space-sm)">
+                            <span style="color: var(--success); font-size: 0.85rem">${connections.outgoing.length} salientes</span>
+                            <span style="color: var(--text-muted); margin: 0 var(--space-sm)">•</span>
+                            <span style="color: var(--info); font-size: 0.85rem">${connections.incoming.length} entrantes</span>
+                        </div>
+                    </div>
+                    
+                    ${node.connections > 0 ? `
+                        <div style="font-size: 0.8rem; color: var(--text-muted)">
+                            <strong>Conectado con:</strong>
+                            ${[...connections.outgoing.map(c => c.target), ...connections.incoming.map(c => c.source)].slice(0, 5).join(', ')}
+                            ${connections.total > 5 ? ` y ${connections.total - 5} más...` : ''}
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        } catch (error) {
+            console.error('Error loading node detail:', error);
+        }
+    }
+    
+    async function searchMemory() {
+        const query = document.getElementById('searchInput').value.trim();
+        if (!query) return;
+        
+        try {
+            const results = await api(`/memory/search?q=${encodeURIComponent(query)}`);
+            renderSearchResults(results);
+        } catch (error) {
+            showToast('Error en búsqueda', 'error');
+        }
+    }
+    
+    function renderSearchResults(data) {
+        const container = document.getElementById('searchResults');
+        
+        if (data.count === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: var(--space-lg)">No se encontraron resultados</p>';
+            return;
+        }
+        
+        container.innerHTML = data.results.map(r => `
+            <div style="padding: var(--space-md); margin-bottom: var(--space-sm); background: var(--bg-tertiary); 
+                        border-radius: var(--radius-md); cursor: pointer; border: 1px solid transparent;"
+                 onmouseover="this.style.borderColor='var(--border-glow)'" 
+                 onmouseout="this.style.borderColor='transparent'"
+                 onclick="highlightNode('${r.id}')">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-xs)">
+                    <span class="badge" style="background: ${nodeColors[r.type] || '#888'}20; color: ${nodeColors[r.type] || '#888'}">
+                        ${r.type}
+                    </span>
+                    <span style="font-size: 0.75rem; color: var(--text-muted)">${(r.relevance * 100).toFixed(0)}% match</span>
+                </div>
+                <div style="font-size: 0.85rem; color: var(--text-secondary)">${r.content}</div>
+                ${r.tags ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: var(--space-xs)">${r.tags}</div>` : ''}
+            </div>
+        `).join('');
+    }
+    
+    function highlightNode(nodeId) {
+        // Encontrar y centrar el nodo en el grafo
+        const node = nodesData.find(n => n.id === nodeId);
+        if (node && svg) {
+            const transform = d3.zoomIdentity
+                .translate(svg.attr('width') / 2, svg.attr('height') / 2)
+                .scale(1.5)
+                .translate(-node.x, -node.y);
+            
+            svg.transition().duration(750).call(zoom.transform, transform);
+            showNodeDetail(node);
+        }
+    }
+    
+    async function loadRecentNodes() {
+        try {
+            const nodes = await api('/memory/nodes?limit=10');
+            const tbody = document.querySelector('#nodesTable tbody');
+            
+            tbody.innerHTML = nodes.map(n => `
+                <tr>
+                    <td>
+                        <span class="badge" style="background: ${nodeColors[n.node_type] || '#888'}20; color: ${nodeColors[n.node_type] || '#888'}">
+                            ${n.node_type}
+                        </span>
+                    </td>
+                    <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+                        ${n.content}
+                    </td>
+                    <td>${n.tags || '--'}</td>
+                    <td>
+                        <div class="progress-bar" style="width: 60px; display: inline-block; vertical-align: middle; margin-right: var(--space-sm)">
+                            <div class="progress-fill ${n.importance >= 4 ? 'success' : n.importance >= 3 ? 'info' : 'warning'}" 
+                                 style="width: ${(n.importance / 5) * 100}%"></div>
+                        </div>
+                        ${n.importance}/5
+                    </td>
+                    <td>${n.connections_count}</td>
+                </tr>
+            `).join('');
+        } catch (error) {
+            console.error('Error loading nodes:', error);
+        }
+    }
+    
+    document.addEventListener('DOMContentLoaded', initGraph);
+    
+    // Resize handler
+    window.addEventListener('resize', () => {
+        if (nodesData.length > 0) {
+            renderGraph();
+        }
+    });
+</script>
+{% endblock %}
+{% endblock %}

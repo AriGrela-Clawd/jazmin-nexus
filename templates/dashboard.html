@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Dashboard</h1>
+    <div class="page-actions">
+        <button class="btn btn-secondary btn-icon" onclick="refreshData()" title="Actualizar">
+            <i class="fas fa-refresh"></i>
+        </button>
+        <button class="btn btn-primary" onclick="showToast('Dashboard actualizado', 'success')">
+            <i class="fas fa-download"></i>
+            Exportar
+        </button>
+    </div>
+</div>
+
+<!-- Métricas Principales -->
+<div class="grid grid-4 animate-in" style="animation-delay: 0.1s">
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">CPU</span>
+            <i class="fas fa-microchip" style="color: var(--jazmin-primary)"></i>
+        </div>
+        <div class="card-value" id="cpuValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="cpuBar" style="width: 0%"></div>
+        </div>
+        <div class="card-subtitle" style="margin-top: var(--space-sm)">
+            <span id="cpuCores">--</span> cores
+        </div>
+    </div>
+    
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Memoria</span>
+            <i class="fas fa-memory" style="color: var(--jazmin-secondary)"></i>
+        </div>
+        <div class="card-value" id="memoryValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="memoryBar" style="width: 0%"></div>
+        </div>
+        <div class="card-subtitle" style="margin-top: var(--space-sm)">
+            <span id="memoryUsed">--</span> / <span id="memoryTotal">--</span> GB
+        </div>
+    </div>
+    
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Disco</span>
+            <i class="fas fa-hdd" style="color: var(--jazmin-purple)"></i>
+        </div>
+        <div class="card-value" id="diskValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="diskBar" style="width: 0%"></div>
+        </div>
+        <div class="card-subtitle" style="margin-top: var(--space-sm)">
+            <span id="diskFree">--</span> GB libre
+        </div>
+    </div>
+    
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Uptime</span>
+            <i class="fas fa-clock" style="color: var(--success)"></i>
+        </div>
+        <div class="card-value" id="uptimeValue">--</div>
+        <div class="card-subtitle" style="margin-top: var(--space-sm)">
+            <span id="processCount">--</span> procesos activos
+        </div>
+    </div>
+</div>
+
+<!-- Agentes y Eventos -->
+<div class="grid grid-2" style="margin-top: var(--space-xl)">
+    <!-- Estado de Agentes -->
+    <div class="card animate-in" style="animation-delay: 0.2s">
+        <div class="card-header">
+            <span class="card-title">Estado de Agentes</span>
+            <a href="/agents" class="btn btn-sm btn-secondary">Ver todos</a>
+        </div>
+        <div id="agentsStatus">
+            <div style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">
+                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: var(--space-md)"></i>
+                <p>Cargando agentes...</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Eventos Recientes -->
+    <div class="card animate-in" style="animation-delay: 0.3s">
+        <div class="card-header">
+            <span class="card-title">Eventos Recientes</span>
+            <button class="btn btn-sm btn-secondary" onclick="acknowledgeAllEvents()">
+                Marcar todo
+            </button>
+        </div>
+        <div id="eventsList" style="max-height: 300px; overflow-y: auto;">
+            <div style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">
+                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: var(--space-md)"></i>
+                <p>Cargando eventos...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Insights y Proyectos -->
+<div class="grid grid-2" style="margin-top: var(--space-xl)">
+    <!-- Insights -->
+    <div class="card animate-in" style="animation-delay: 0.4s">
+        <div class="card-header">
+            <span class="card-title">Insights del Día</span>
+            <a href="/insights" class="btn btn-sm btn-secondary">Ver todos</a>
+        </div>
+        <div id="insightsList">
+            <div style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">
+                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: var(--space-md)"></i>
+                <p>Cargando insights...</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Proyectos Activos -->
+    <div class="card animate-in" style="animation-delay: 0.5s">
+        <div class="card-header">
+            <span class="card-title">Proyectos Activos</span>
+            <a href="/projects" class="btn btn-sm btn-secondary">Ver todos</a>
+        </div>
+        <div id="projectsList">
+            <div style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">
+                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: var(--space-md)"></i>
+                <p>Cargando proyectos...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    // Actualizar métricas desde WebSocket
+    document.addEventListener('ws-message', (e) => {
+        if (e.detail.type === 'metrics') {
+            updateMetrics(e.detail.data);
+        }
+    });
+    
+    function updateMetrics(data) {
+        // CPU
+        document.getElementById('cpuValue').textContent = data.cpu.percent.toFixed(1) + '%';
+        document.getElementById('cpuBar').style.width = data.cpu.percent + '%';
+        document.getElementById('cpuBar').className = 'progress-fill ' + 
+            (data.cpu.percent > 80 ? 'error' : data.cpu.percent > 60 ? 'warning' : 'success');
+        document.getElementById('cpuCores').textContent = data.cpu.cores;
+        
+        // Memory
+        document.getElementById('memoryValue').textContent = data.memory.percent.toFixed(1) + '%';
+        document.getElementById('memoryBar').style.width = data.memory.percent + '%';
+        document.getElementById('memoryBar').className = 'progress-fill ' + 
+            (data.memory.percent > 85 ? 'error' : data.memory.percent > 70 ? 'warning' : 'success');
+        document.getElementById('memoryUsed').textContent = data.memory.used_gb.toFixed(1);
+        document.getElementById('memoryTotal').textContent = data.memory.total_gb.toFixed(1);
+        
+        // Disk
+        document.getElementById('diskValue').textContent = data.disk.percent.toFixed(1) + '%';
+        document.getElementById('diskBar').style.width = data.disk.percent + '%';
+        document.getElementById('diskBar').className = 'progress-fill ' + 
+            (data.disk.percent > 90 ? 'error' : data.disk.percent > 75 ? 'warning' : 'success');
+        document.getElementById('diskFree').textContent = data.disk.free_gb.toFixed(1);
+        
+        // Uptime
+        document.getElementById('uptimeValue').textContent = data.uptime.split(':')[0] + 'h';
+        document.getElementById('processCount').textContent = data.processes;
+    }
+    
+    // Cargar datos iniciales
+    async function refreshData() {
+        try {
+            // Métricas
+            const metrics = await api('/system/metrics/current');
+            updateMetrics(metrics);
+            
+            // Agentes
+            const agents = await api('/agents/runs/latest');
+            renderAgents(agents.agents);
+            
+            // Eventos
+            const events = await api('/system/events?limit=10&unacknowledged_only=true');
+            renderEvents(events);
+            
+            // Insights
+            const insights = await api('/insights/recommendations/today');
+            renderInsights(insights.recommendations);
+            
+            // Proyectos
+            const projects = await api('/projects/?status=active&limit=5');
+            renderProjects(projects);
+            
+        } catch (error) {
+            console.error('Error loading data:', error);
+            showToast('Error al cargar datos', 'error');
+        }
+    }
+    
+    function renderAgents(agents) {
+        const container = document.getElementById('agentsStatus');
+        if (!agents || agents.length === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted)">No hay agentes registrados</p>';
+            return;
+        }
+        
+        container.innerHTML = agents.map(agent => `
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) 0; border-bottom: 1px solid var(--border-subtle);">
+                <div style="display: flex; align-items: center; gap: var(--space-sm)">
+                    <span class="badge badge-${agent.status === 'completed' ? 'success' : agent.status === 'running' ? 'info' : 'error'}">
+                        ${agent.status === 'completed' ? '✓' : agent.status === 'running' ? '⟳' : '✗'}
+                    </span>
+                    <div>
+                        <div style="font-weight: 500; color: var(--text-primary)">${agent.name}</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted)">
+                            ${agent.summary || 'Sin mensaje'} • ${formatTime(agent.started_at)}
+                        </div>
+                    </div>
+                </div>
+                <div style="text-align: right">
+                    <div style="font-size: 0.8rem; color: var(--text-muted)">
+                        ${agent.duration ? agent.duration + 's' : '--'}
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function renderEvents(events) {
+        const container = document.getElementById('eventsList');
+        if (!events || events.length === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: var(--space-lg)">No hay eventos pendientes</p>';
+            return;
+        }
+        
+        container.innerHTML = events.map(event => `
+            <div style="display: flex; align-items: flex-start; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--border-subtle);">
+                <span class="badge badge-${event.severity}">
+                    ${event.severity === 'error' ? '✗' : event.severity === 'warning' ? '⚠' : 'ℹ'}
+                </span>
+                <div style="flex: 1">
+                    <div style="font-size: 0.9rem; color: var(--text-primary)">${event.message}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted)">
+                        ${event.source} • ${formatTime(event.timestamp)}
+                    </div>
+                </div>
+                <button class="btn btn-sm btn-secondary" onclick="acknowledgeEvent(${event.id})" title="Marcar como visto">
+                    <i class="fas fa-check"></i>
+                </button>
+            </div>
+        `).join('');
+    }
+    
+    function renderInsights(insights) {
+        const container = document.getElementById('insightsList');
+        if (!insights || insights.length === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: var(--space-lg)">No hay insights nuevos</p>';
+            return;
+        }
+        
+        container.innerHTML = insights.map(insight => `
+            <div style="padding: var(--space-md); margin-bottom: var(--space-sm); background: var(--bg-tertiary); border-radius: var(--radius-md); border-left: 3px solid var(--jazmin-primary);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: var(--space-xs)">
+                    <span class="badge badge-info">${insight.category}</span>
+                    <span style="font-size: 0.75rem; color: var(--text-muted)">${(insight.confidence * 100).toFixed(0)}% confianza</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin: 0">${insight.message}</p>
+            </div>
+        `).join('');
+    }
+    
+    function renderProjects(projects) {
+        const container = document.getElementById('projectsList');
+        if (!projects || projects.length === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: var(--space-lg)">No hay proyectos activos</p>';
+            return;
+        }
+        
+        container.innerHTML = projects.map(project => `
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) 0; border-bottom: 1px solid var(--border-subtle);">
+                <div>
+                    <div style="font-weight: 500; color: var(--text-primary)">${project.name}</div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted)">
+                        ${project.open_issues} issues • ${project.open_prs} PRs
+                    </div>
+                </div>
+                <div style="display: flex; gap: var(--space-xs)">
+                    ${Array(project.priority).fill().map(() => `<span style="color: var(--jazmin-primary)">★</span>`).join('')}
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function formatTime(timestamp) {
+        const date = new Date(timestamp);
+        const now = new Date();
+        const diff = (now - date) / 1000; // seconds
+        
+        if (diff < 60) return 'hace ' + Math.floor(diff) + 's';
+        if (diff < 3600) return 'hace ' + Math.floor(diff / 60) + 'm';
+        if (diff < 86400) return 'hace ' + Math.floor(diff / 3600) + 'h';
+        return date.toLocaleDateString();
+    }
+    
+    async function acknowledgeEvent(eventId) {
+        try {
+            await api(`/system/events/${eventId}/acknowledge`, { method: 'POST' });
+            refreshData();
+            showToast('Evento marcado como visto', 'success');
+        } catch (error) {
+            showToast('Error al marcar evento', 'error');
+        }
+    }
+    
+    async function acknowledgeAllEvents() {
+        try {
+            await api('/system/events/acknowledge-all', { method: 'POST' });
+            refreshData();
+            showToast('Todos los eventos marcados', 'success');
+        } catch (error) {
+            showToast('Error al marcar eventos', 'error');
+        }
+    }
+    
+    // Cargar datos al iniciar
+    document.addEventListener('DOMContentLoaded', refreshData);
+</script>
+{% endblock %}
+{% endblock %}

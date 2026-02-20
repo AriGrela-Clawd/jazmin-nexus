@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Proyectos</h1>
+    <div class="page-actions">
+        <button class="btn btn-secondary" onclick="showNewProjectModal()">
+            <i class="fas fa-plus"></i> Nuevo
+        </button>
+    </div>
+</div>
+
+<!-- Estadísticas -->
+<div class="grid grid-4 animate-in" style="animation-delay: 0.1s; margin-bottom: var(--space-xl)">
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="totalProjects">--</div>
+        <div class="card-subtitle">Total Proyectos</div>
+    </div>
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="activeProjects" style="color: var(--success)">--</div>
+        <div class="card-subtitle">Activos</div>
+    </div>
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="totalIssues" style="color: var(--warning)">--</div>
+        <div class="card-subtitle">Issues Abiertos</div>
+    </div>
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="highPriority" style="color: var(--jazmin-primary)">--</div>
+        <div class="card-subtitle">Alta Prioridad</div>
+    </div>
+</div>
+
+<!-- Lista de Proyectos -->
+<div class="card animate-in" style="animation-delay: 0.2s">
+    <div class="card-header">
+        <span class="card-title">Todos los Proyectos</span>
+        <div style="display: flex; gap: var(--space-sm)">
+            <select class="btn btn-secondary" id="statusFilter" onchange="loadProjects()">
+                <option value="">Todos los estados</option>
+                <option value="active">Activo</option>
+                <option value="paused">Pausado</option>
+                <option value="archived">Archivado</option>
+            </select>
+        </div>
+    </div>
+    <div class="table-container">
+        <table id="projectsTable">
+            <thead>
+                <tr>
+                    <th>Proyecto</th>
+                    <th>Estado</th>
+                    <th>Prioridad</th>
+                    <th>Issues</th>
+                    <th>PRs</th>
+                    <th>Última actualización</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="7" style="text-align: center; padding: var(--space-xl)">
+                        <i class="fas fa-spinner fa-spin"></i> Cargando...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- README Modal -->
+<div id="readmeModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; padding: var(--space-xl); overflow: auto;">
+    <div style="max-width: 900px; margin: 0 auto; background: var(--bg-secondary); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); overflow: hidden;">
+        <div style="padding: var(--space-lg); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="color: var(--jazmin-primary); margin: 0" id="readmeTitle">README</h3>
+            <button class="btn btn-secondary btn-icon" onclick="closeReadmeModal()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div style="padding: var(--space-lg); max-height: 70vh; overflow: auto;" id="readmeContent">
+        </div>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    let projectsData = [];
+    
+    async function loadProjects() {
+        try {
+            const status = document.getElementById('statusFilter').value;
+            let url = '/projects/';
+            if (status) url += '?status=' + status;
+            
+            projectsData = await api(url);
+            renderProjects(projectsData);
+            loadStats();
+        } catch (error) {
+            showToast('Error al cargar proyectos', 'error');
+        }
+    }
+    
+    async function loadStats() {
+        try {
+            const stats = await api('/projects/stats/summary');
+            document.getElementById('totalProjects').textContent = stats.total;
+            document.getElementById('activeProjects').textContent = stats.by_status.active || 0;
+            document.getElementById('totalIssues').textContent = stats.open_issues;
+            document.getElementById('highPriority').textContent = stats.high_priority;
+        } catch (error) {
+            console.error('Error loading stats:', error);
+        }
+    }
+    
+    function renderProjects(projects) {
+        const tbody = document.querySelector('#projectsTable tbody');
+        
+        if (projects.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">No hay proyectos</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = projects.map(p => `
+            <tr>
+                <td>
+                    <div style="font-weight: 500; color: var(--text-primary)">${p.name}</div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted)">${p.description || ''}</div>
+                </td>
+                <td>
+                    <span class="badge badge-${p.status === 'active' ? 'success' : p.status === 'paused' ? 'warning' : 'info'}">
+                        ${p.status}
+                    </span>
+                </td>
+                <td>
+                    <div style="display: flex; gap: 2px">
+                        ${Array(p.priority).fill().map(() => `<span style="color: var(--jazmin-primary)">★</span>`).join('')}
+                    </div>
+                </td>
+                <td>${p.open_issues}</td>
+                <td>${p.open_prs}</td>
+                <td style="font-size: 0.85rem; color: var(--text-muted)">
+                    ${p.updated_at ? new Date(p.updated_at).toLocaleDateString() : '--'}
+                </td>
+                <td>
+                    <div style="display: flex; gap: var(--space-xs)">
+                        ${p.repo_url ? `
+                            <a href="${p.repo_url}" target="_blank" class="btn btn-sm btn-secondary" title="Ver en GitHub">
+                                <i class="fab fa-github"></i>
+                            </a>
+                        ` : ''}
+                        <button class="btn btn-sm btn-secondary" onclick="viewReadme(${p.id})" title="Ver README">
+                            <i class="fas fa-file-alt"></i>
+                        </button>
+                        <button class="btn btn-sm btn-secondary" onclick="editProject(${p.id})" title="Editar">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `).join('');
+    }
+    
+    async function viewReadme(projectId) {
+        try {
+            const readme = await api(`/projects/${projectId}/readme`);
+            document.getElementById('readmeTitle').textContent = readme.name + ' - README';
+            document.getElementById('readmeContent').innerHTML = `
+                <div class="code-block" style="white-space: pre-wrap; line-height: 1.8">${escapeHtml(readme.readme)}</div>
+            `;
+            document.getElementById('readmeModal').style.display = 'block';
+        } catch (error) {
+            showToast('Error al cargar README', 'error');
+        }
+    }
+    
+    function closeReadmeModal() {
+        document.getElementById('readmeModal').style.display = 'none';
+    }
+    
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+    
+    function showNewProjectModal() {
+        showToast('Función en desarrollo', 'info');
+    }
+    
+    function editProject(projectId) {
+        showToast('Función en desarrollo', 'info');
+    }
+    
+    // Cerrar modal al hacer click fuera
+    document.getElementById('readmeModal').addEventListener('click', (e) => {
+        if (e.target.id === 'readmeModal') {
+            closeReadmeModal();
+        }
+    });
+    
+    document.addEventListener('DOMContentLoaded', loadProjects);
+</script>
+{% endblock %}
+{% endblock %}

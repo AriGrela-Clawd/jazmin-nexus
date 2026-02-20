@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Agentes</h1>
+    <div class="page-actions">
+        <button class="btn btn-secondary btn-icon" onclick="refreshData()">
+            <i class="fas fa-refresh"></i>
+        </button>
+    </div>
+</div>
+
+<!-- Lista de Agentes -->
+<div class="card animate-in" style="animation-delay: 0.1s">
+    <div class="card-header">
+        <span class="card-title">Agentes del Sistema</span>
+        <span class="badge badge-info" id="totalAgents">4 agentes</span>
+    </div>
+    <div id="agentsList">
+        <div style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">
+            <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: var(--space-md)"></i>
+            <p>Cargando agentes...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Historial de Ejecuciones -->
+<div class="card animate-in" style="margin-top: var(--space-xl); animation-delay: 0.2s">
+    <div class="card-header">
+        <span class="card-title">Historial de Ejecuciones</span>
+        <div style="display: flex; gap: var(--space-sm)">
+            <select class="btn btn-secondary" id="agentFilter" onchange="loadRuns()">
+                <option value="">Todos los agentes</option>
+            </select>
+        </div>
+    </div>
+    <div class="table-container">
+        <table id="runsTable">
+            <thead>
+                <tr>
+                    <th>Agente</th>
+                    <th>Estado</th>
+                    <th>Inicio</th>
+                    <th>Duración</th>
+                    <th>Trigger</th>
+                    <th>Resumen</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: var(--space-xl)">
+                        <i class="fas fa-spinner fa-spin"></i> Cargando...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    async function refreshData() {
+        await loadAgents();
+        await loadRuns();
+    }
+    
+    async function loadAgents() {
+        try {
+            const agents = await api('/agents/');
+            renderAgents(agents);
+            
+            // Actualizar filtro
+            const filter = document.getElementById('agentFilter');
+            filter.innerHTML = '<option value="">Todos los agentes</option>' + 
+                agents.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+        } catch (error) {
+            showToast('Error al cargar agentes', 'error');
+        }
+    }
+    
+    function renderAgents(agents) {
+        const container = document.getElementById('agentsList');
+        
+        container.innerHTML = `
+            <div class="grid grid-2">
+                ${agents.map(agent => `
+                    <div style="background: var(--bg-tertiary); border-radius: var(--radius-md); padding: var(--space-lg); border: 1px solid var(--border-subtle);">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: var(--space-md)">
+                            <div>
+                                <h3 style="color: var(--jazmin-primary); margin-bottom: var(--space-xs)">${agent.name}</h3>
+                                <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0">${agent.description}</p>
+                            </div>
+                            <span class="badge badge-${agent.status === 'active' ? 'success' : 'warning'}">
+                                ${agent.status}
+                            </span>
+                        </div>
+                        
+                        <div style="display: flex; align-items: center; gap: var(--space-md); margin-bottom: var(--space-md); font-size: 0.85rem; color: var(--text-secondary)">
+                            <span><i class="fas fa-clock" style="margin-right: var(--space-xs)"></i> ${agent.cron}</span>
+                        </div>
+                        
+                        <div style="display: flex; gap: var(--space-sm)">
+                            <button class="btn btn-primary btn-sm" onclick="runAgent('${agent.id}')">
+                                <i class="fas fa-play"></i> Ejecutar
+                            </button>
+                            <button class="btn btn-secondary btn-sm" onclick="showAgentLogs('${agent.id}')">
+                                <i class="fas fa-file-alt"></i> Logs
+                            </button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+        
+        document.getElementById('totalAgents').textContent = agents.length + ' agentes';
+    }
+    
+    async function loadRuns() {
+        try {
+            const filter = document.getElementById('agentFilter').value;
+            let url = '/agents/runs?limit=50';
+            if (filter) url += '&agent_name=' + encodeURIComponent(filter);
+            
+            const runs = await api(url);
+            renderRuns(runs);
+        } catch (error) {
+            showToast('Error al cargar ejecuciones', 'error');
+        }
+    }
+    
+    function renderRuns(runs) {
+        const tbody = document.querySelector('#runsTable tbody');
+        
+        if (runs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: var(--space-xl); color: var(--text-muted)">No hay ejecuciones registradas</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = runs.map(run => `
+            <tr>
+                <td><strong>${run.agent_name}</strong></td>
+                <td>
+                    <span class="badge badge-${run.status === 'completed' ? 'success' : run.status === 'running' ? 'info' : 'error'}">
+                        ${run.status}
+                    </span>
+                </td>
+                <td>${formatTime(run.started_at)}</td>
+                <td>${run.duration_seconds ? run.duration_seconds + 's' : '--'}</td>
+                <td>${run.trigger_type}</td>
+                <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+                    ${run.output_summary || '--'}
+                </td>
+            </tr>
+        `).join('');
+    }
+    
+    async function runAgent(agentId) {
+        try {
+            const result = await api(`/agents/${agentId}/run`, {
+                method: 'POST',
+                body: JSON.stringify({ trigger_type: 'manual' })
+            });
+            
+            showToast(result.message, 'success');
+            setTimeout(loadRuns, 2000); // Recargar después de un momento
+        } catch (error) {
+            showToast('Error al ejecutar agente', 'error');
+        }
+    }
+    
+    function showAgentLogs(agentId) {
+        showToast(`Logs de ${agentId} - Función en desarrollo`, 'info');
+    }
+    
+    function formatTime(timestamp) {
+        const date = new Date(timestamp);
+        return date.toLocaleString('es-AR', { 
+            month: 'short', 
+            day: 'numeric', 
+            hour: '2-digit', 
+            minute: '2-digit' 
+        });
+    }
+    
+    document.addEventListener('DOMContentLoaded', refreshData);
+</script>
+{% endblock %}
+{% endblock %}

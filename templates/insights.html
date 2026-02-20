@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Insights</h1>
+    <div class="page-actions">
+        <button class="btn btn-secondary" onclick="generateInsight()">
+            <i class="fas fa-magic"></i> Generar
+        </button>
+    </div>
+</div>
+
+<!-- Estadísticas -->
+<div class="grid grid-4 animate-in" style="animation-delay: 0.1s; margin-bottom: var(--space-xl)">
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="totalInsights">--</div>
+        <div class="card-subtitle">Total Insights</div>
+    </div>
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="unacknowledged" style="color: var(--warning)">--</div>
+        <div class="card-subtitle">Sin Revisar</div>
+    </div>
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="avgConfidence" style="color: var(--info)">--%</div>
+        <div class="card-subtitle">Confianza Promedio</div>
+    </div>
+    <div class="card" style="text-align: center">
+        <div class="card-value" id="highConfidence" style="color: var(--success)">--</div>
+        <div class="card-subtitle">Alta Confianza</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Lista de Insights -->
+    <div class="card animate-in" style="animation-delay: 0.2s">
+        <div class="card-header">
+            <span class="card-title">Insights Recientes</span>
+            <div style="display: flex; gap: var(--space-sm)">
+                <select class="btn btn-secondary" id="categoryFilter" onchange="loadInsights()">
+                    <option value="">Todas las categorías</option>
+                    <option value="productivity">Productividad</option>
+                    <option value="system">Sistema</option>
+                    <option value="project">Proyecto</option>
+                    <option value="creative">Creativo</option>
+                </select>
+                <button class="btn btn-secondary" onclick="acknowledgeAll()">
+                    Marcar todos
+                </button>
+            </div>
+        </div>
+        <div id="insightsList" style="max-height: 500px; overflow-y: auto;">
+        </div>
+    </div>
+    
+    <!-- Por Categoría -->
+    <div class="card animate-in" style="animation-delay: 0.3s">
+        <div class="card-header">
+            <span class="card-title">Distribución por Categoría</span>
+        </div>
+        <div id="categoryChart" style="padding: var(--space-lg);">
+            <!-- Simple bar chart render -->
+        </div>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    async function loadInsights() {
+        try {
+            const category = document.getElementById('categoryFilter').value;
+            let url = '/insights/?limit=50';
+            if (category) url += '&category=' + category;
+            
+            const insights = await api(url);
+            renderInsights(insights);
+            loadStats();
+        } catch (error) {
+            showToast('Error al cargar insights', 'error');
+        }
+    }
+    
+    async function loadStats() {
+        try {
+            const stats = await api('/insights/stats/overview');
+            document.getElementById('totalInsights').textContent = stats.total;
+            document.getElementById('unacknowledged').textContent = stats.unacknowledged;
+            document.getElementById('avgConfidence').textContent = Math.round(stats.average_confidence * 100) + '%';
+            document.getElementById('highConfidence').textContent = stats.high_confidence_count;
+            
+            // Render category chart
+            renderCategoryChart(stats.by_category);
+        } catch (error) {
+            console.error('Error loading stats:', error);
+        }
+    }
+    
+    function renderInsights(insights) {
+        const container = document.getElementById('insightsList');
+        
+        if (insights.length === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: var(--space-xl)">No hay insights</p>';
+            return;
+        }
+        
+        const categoryColors = {
+            productivity: 'var(--success)',
+            system: 'var(--info)',
+            project: 'var(--warning)',
+            creative: 'var(--jazmin-primary)'
+        };
+        
+        container.innerHTML = insights.map(i => `
+            <div style="padding: var(--space-md); margin-bottom: var(--space-sm); 
+                        background: ${i.acknowledged ? 'var(--bg-tertiary)' : 'rgba(232,180,217,0.05)'}; 
+                        border-radius: var(--radius-md); border-left: 3px solid ${categoryColors[i.category] || 'var(--jazmin-primary)'}">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: var(--space-xs)">
+                    <span class="badge badge-info">${i.category}</span>
+                    <div style="display: flex; align-items: center; gap: var(--space-sm)">
+                        <span style="font-size: 0.75rem; color: var(--text-muted)">${(i.confidence * 100).toFixed(0)}%</span>
+                        ${!i.acknowledged ? `
+                            <button class="btn btn-sm btn-secondary" onclick="acknowledgeInsight(${i.id})" title="Marcar como visto">
+                                <i class="fas fa-check"></i>
+                            </button>
+                        ` : '<span style="color: var(--success); font-size: 0.8rem">✓</span>'}
+                    </div>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin: 0; ${i.acknowledged ? 'text-decoration: line-through; opacity: 0.6' : ''}">
+                    ${i.message}
+                </p>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: var(--space-xs)">
+                    ${new Date(i.created_at).toLocaleString()}
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function renderCategoryChart(byCategory) {
+        const container = document.getElementById('categoryChart');
+        const max = Math.max(...Object.values(byCategory));
+        
+        const colors = {
+            productivity: '#7EE787',
+            system: '#93C5FD',
+            project: '#FCD34D',
+            creative: '#E8B4D9'
+        };
+        
+        container.innerHTML = Object.entries(byCategory).map(([cat, count]) => `
+            <div style="margin-bottom: var(--space-md)">
+                <div style="display: flex; justify-content: space-between; margin-bottom: var(--space-xs)">
+                    <span style="text-transform: capitalize; color: var(--text-secondary); font-size: 0.9rem">${cat}</span>
+                    <span style="color: var(--text-primary); font-weight: 500">${count}</span>
+                </div>
+                <div class="progress-bar" style="height: 8px;">
+                    <div class="progress-fill" style="width: ${(count / max) * 100}%; background: ${colors[cat] || 'var(--jazmin-primary)'}"></div>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    async function acknowledgeInsight(id) {
+        try {
+            await api(`/insights/${id}/acknowledge`, { method: 'POST' });
+            loadInsights();
+            showToast('Insight marcado', 'success');
+        } catch (error) {
+            showToast('Error', 'error');
+        }
+    }
+    
+    async function acknowledgeAll() {
+        try {
+            const insights = await api('/insights/?acknowledged=false');
+            for (const i of insights) {
+                await api(`/insights/${i.id}/acknowledge`, { method: 'POST' });
+            }
+            loadInsights();
+            showToast('Todos marcados', 'success');
+        } catch (error) {
+            showToast('Error', 'error');
+        }
+    }
+    
+    function generateInsight() {
+        showToast('Generación de insights - Función en desarrollo', 'info');
+    }
+    
+    document.addEventListener('DOMContentLoaded', loadInsights);
+</script>
+{% endblock %}
+{% endblock %}

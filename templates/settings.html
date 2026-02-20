@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1 class="page-title">Configuración</h1>
+</div>
+
+<div class="grid grid-2">
+    <!-- Apariencia -->
+    <div class="card animate-in" style="animation-delay: 0.1s">
+        <div class="card-header">
+            <span class="card-title"><i class="fas fa-palette" style="margin-right: var(--space-sm)"></i>Apariencia</span>
+        </div>
+        
+        <div style="margin-bottom: var(--space-lg)">
+            <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-sm); text-transform: uppercase">
+                Tema
+            </label>
+            <div style="display: flex; gap: var(--space-sm)">
+                <button class="btn btn-primary" style="flex: 1" onclick="setTheme('dark')">
+                    <i class="fas fa-moon"></i> Oscuro
+                </button>
+                <button class="btn btn-secondary" style="flex: 1" onclick="setTheme('light')">
+                    <i class="fas fa-sun"></i> Claro
+                </button>
+            </div>
+        </div>
+        
+        <div>
+            <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-sm); text-transform: uppercase">
+                Color de acento
+            </label>
+            <div style="display: flex; gap: var(--space-sm)">
+                <button class="btn btn-icon" style="background: #E8B4D9; width: 40px; height: 40px;" onclick="setAccent('#E8B4D9')"></button>
+                <button class="btn btn-icon" style="background: #C9A0DC; width: 40px; height: 40px;" onclick="setAccent('#C9A0DC')"></button>
+                <button class="btn btn-icon" style="background: #7EE787; width: 40px; height: 40px;" onclick="setAccent('#7EE787')"></button>
+                <button class="btn btn-icon" style="background: #93C5FD; width: 40px; height: 40px;" onclick="setAccent('#93C5FD')"></button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Sistema -->
+    <div class="card animate-in" style="animation-delay: 0.2s">
+        <div class="card-header">
+            <span class="card-title"><i class="fas fa-server" style="margin-right: var(--space-sm)"></i>Sistema</span>
+        </div>
+        
+        <div style="margin-bottom: var(--space-lg)">
+            <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-sm); text-transform: uppercase">
+                Información
+            </label>
+            <div id="systemInfo" style="background: var(--bg-tertiary); padding: var(--space-md); border-radius: var(--radius-md); font-family: monospace; font-size: 0.85rem; color: var(--text-secondary);">
+                Cargando...
+            </div>
+        </div>
+        
+        <div>
+            <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-sm); text-transform: uppercase">
+                Acciones
+            </label>
+            <div style="display: flex; gap: var(--space-sm)">
+                <button class="btn btn-secondary" onclick="refreshPage()">
+                    <i class="fas fa-refresh"></i> Recargar
+                </button>
+                <button class="btn btn-secondary" onclick="clearCache()">
+                    <i class="fas fa-trash"></i> Limpiar Caché
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- WebSocket -->
+    <div class="card animate-in" style="animation-delay: 0.3s">
+        <div class="card-header">
+            <span class="card-title"><i class="fas fa-broadcast-tower" style="margin-right: var(--space-sm)"></i>WebSocket</span>
+            <span class="badge badge-success" id="wsStatus">Conectado</span>
+        </div>
+        
+        <div style="margin-bottom: var(--space-md)">
+            <label style="display: block; color: var(--text-muted); font-size: 0.8rem; margin-bottom: var(--space-sm); text-transform: uppercase">
+                Estado de conexión
+            </label>
+            <div id="wsDetails" style="background: var(--bg-tertiary); padding: var(--space-md); border-radius: var(--radius-md); font-family: monospace; font-size: 0.85rem;">
+                URL: ws://localhost:8080/ws/system
+            </div>
+        </div>
+        
+        <button class="btn btn-secondary" onclick="reconnectWebSocket()">
+            <i class="fas fa-plug"></i> Reconectar
+        </button>
+    </div>
+    
+    <!-- About -->
+    <div class="card animate-in" style="animation-delay: 0.4s">
+        <div class="card-header">
+            <span class="card-title"><i class="fas fa-info-circle" style="margin-right: var(--space-sm)"></i>Acerca de</span>
+        </div>
+        
+        <div style="text-align: center; padding: var(--space-lg)">
+            <div style="font-size: 3rem; margin-bottom: var(--space-md)">🌸</div>
+            <h2 style="color: var(--jazmin-primary); margin-bottom: var(--space-sm)">Jazmín Nexus</h2>
+            <p style="color: var(--text-muted); margin-bottom: var(--space-md)">Hub Integrador del Ecosistema Jazmín</p>
+            <p style="color: var(--text-secondary); font-size: 0.85rem;">Versión 1.0.0 • FastAPI + WebSockets + SQLite</p>
+        </div>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    async function loadSystemInfo() {
+        try {
+            const info = await api('/info');
+            document.getElementById('systemInfo').innerHTML = `
+                <div>Nombre: ${info.name}</div>
+                <div>Versión: ${info.version}</div>
+                <div>Endpoints: ${Object.keys(info.endpoints).length}</div>
+            `;
+        } catch (error) {
+            document.getElementById('systemInfo').textContent = 'Error al cargar información';
+        }
+    }
+    
+    function setTheme(theme) {
+        localStorage.setItem('theme', theme);
+        showToast('Tema guardado: ' + theme, 'success');
+        // En una implementación completa, esto cambiaría las variables CSS
+    }
+    
+    function setAccent(color) {
+        localStorage.setItem('accent', color);
+        document.documentElement.style.setProperty('--jazmin-primary', color);
+        showToast('Color guardado', 'success');
+    }
+    
+    function refreshPage() {
+        location.reload();
+    }
+    
+    function clearCache() {
+        localStorage.clear();
+        showToast('Caché limpiada', 'success');
+    }
+    
+    function reconnectWebSocket() {
+        if (typeof connectWebSocket === 'function') {
+            connectWebSocket();
+            showToast('Reconectando...', 'info');
+        }
+    }
+    
+    // Cargar preferencias guardadas
+    document.addEventListener('DOMContentLoaded', () => {
+        loadSystemInfo();
+        
+        const savedAccent = localStorage.getItem('accent');
+        if (savedAccent) {
+            document.documentElement.style.setProperty('--jazmin-primary', savedAccent);
+        }
+    });
+    
+    // Actualizar estado WebSocket
+    document.addEventListener('ws-message', () => {
+        document.getElementById('wsStatus').textContent = 'Conectado';
+        document.getElementById('wsStatus').className = 'badge badge-success';
+    });
+</script>
+{% endblock %}
+{% endblock %}
